@@ -14,6 +14,40 @@ import {
 } from "./storage.js";
 
 const state = loadState();
+
+function esc(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+const CATEGORY_NOUN = {
+  ghost_town: "Ghost town",
+  amusement_park: "Amusement park",
+  factory: "Factory or industrial site",
+  mine_power: "Mine or power plant",
+  theater_mall: "Theatre or mall",
+  military: "Military site",
+  ship_plane: "Ship, aircraft or transport site",
+  hospital: "Hospital or asylum",
+  mansion: "Mansion or estate",
+  hotel: "Hotel or resort",
+  school_church: "School or church",
+  other: "Abandoned site",
+};
+
+function whatItWas(location) {
+  if (location.what_it_was) return location.what_it_was;
+  const noun = CATEGORY_NOUN[location.category] || categoryLabel(location.category) || "Abandoned site";
+  const where = [location.state, location.country].filter(Boolean).join(", ");
+  return where ? noun + " in " + where : noun;
+}
+
+function closedInfo(location) {
+  return location.closed_info || "Closure date unrecorded";
+}
 let seedLocations = [];
 let mapHandle = null;
 let selectedId = null;
@@ -66,6 +100,8 @@ function normalizeLocation(raw) {
     continent: raw.continent || "",
     category: normalizeCategory(raw.category),
     description: raw.description || "",
+    what_it_was: raw.what_it_was || "",
+    closed_info: raw.closed_info || "",
     source_url: raw.source_url || "",
     google_maps_url:
       raw.google_maps_url || `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`,
@@ -182,6 +218,8 @@ function mapLocations() {
   let visible = filtered;
   if (query.length > 1) {
     visible = filtered.slice(0, 80);
+  } else if (filters.category !== "all") {
+    visible = filtered;
   } else if (view) {
     if (view.zoom < 4) {
       visible = pickWorldMarkers(filtered, 48);
@@ -217,7 +255,6 @@ function showView(name) {
   if (name === "map") requestAnimationFrame(() => mapHandle?.engine.invalidate());
   if (name === "spots") renderSpots();
   if (name === "shop") renderShop();
-  if (name === "profile") renderProfile();
 }
 
 function renderChips() {
@@ -243,8 +280,12 @@ function locationCard(location) {
           <span class="tier-badge ${location.tier}">${location.tier === "pro" ? "PRO" : "FREE"}</span>
           ${cost ? `<span class="tier-badge xp">${state.unlocked[location.id] ? "UNLOCKED" : `${cost} XP`}</span>` : ""}
         </div>
-        <h3>${location.name}</h3>
-        <p>${[location.state, location.country].filter(Boolean).join(", ")}</p>
+        <h3>${esc(location.name)}</h3>
+        <p class="spot-place">${esc([location.state, location.country].filter(Boolean).join(", "))}</p>
+        <dl class="spot-facts">
+          <div><span class="k">What it was</span><span class="v">${esc(whatItWas(location))}</span></div>
+          <div><span class="k">When it closed</span><span class="v${closedInfo(location) === "Closure date unrecorded" ? " is-unknown" : ""}">${esc(closedInfo(location))}</span></div>
+        </dl>
         <div class="spot-meta">
           <span>${location.points || 40} XP</span>
           ${visited ? "<span>Visited</span>" : ""}
@@ -373,17 +414,29 @@ function refreshMap() {
   els.mapStatus.textContent =
     query.length > 1
       ? `${visible.length} search matches on the map`
-      : zoom < 4
-        ? `${visible.length} iconic of ${total} places · zoom in for more`
+      : filters.category !== "all"
+        ? `${visible.length} ${categoryLabel(filters.category)} spot${visible.length === 1 ? "" : "s"}`
+        : zoom < 4
+        ? `${visible.length} featured of ${total} · zoom in`
         : `${visible.length} of ${total} places in view`;
 }
 
+function refreshProPill() {
+  const pill = document.getElementById("pro-pill");
+  if (!pill) return;
+  pill.classList.toggle("is-on", Boolean(state.pro));
+  pill.setAttribute("aria-pressed", state.pro ? "true" : "false");
+  pill.title = state.pro ? "Urbex Pro demo is on" : "Urbex Pro demo is off";
+}
+
 function refreshChrome() {
-  els.pointsPill.textContent = `${state.points} XP`;
+  const pv = document.getElementById("points-value");
+  if (pv) pv.textContent = `${state.points} XP`;
+  else els.pointsPill.textContent = `${state.points} XP`;
   renderChips();
   renderSpots();
   renderShop();
-  renderProfile();
+  refreshProPill();
   refreshMap();
 }
 
@@ -455,8 +508,18 @@ function openDrawer(id) {
       <div class="drawer-art">${illustrationSvg(location.category)}</div>
       <div>
         <p class="eyebrow">${categoryLabel(location.category)} · ${location.tier === "pro" ? "Urbex Pro" : "Free"}${cost ? ` · ${cost} XP unlock` : ""}</p>
-        <h2 id="detail-name">${location.name}</h2>
-        <p>${[location.state, location.country, location.continent].filter(Boolean).join(", ")}</p>
+        <h2 id="detail-name">${esc(location.name)}</h2>
+        <p class="drawer-place">${esc([location.state, location.country, location.continent].filter(Boolean).join(", "))}</p>
+      </div>
+    </div>
+    <div class="fact-grid">
+      <div class="fact">
+        <div class="fact-label">What it was</div>
+        <div class="fact-value">${esc(whatItWas(location))}</div>
+      </div>
+      <div class="fact">
+        <div class="fact-label">When it closed</div>
+        <div class="fact-value${closedInfo(location) === "Closure date unrecorded" ? " is-unknown" : ""}">${esc(closedInfo(location))}</div>
       </div>
     </div>
     <div class="badge-row">
@@ -477,8 +540,8 @@ function openDrawer(id) {
               <p>Spend ${cost} XP to permanently unlock this high-value free spot. You have ${state.points} XP.</p>
               <button type="button" class="btn primary" id="unlock-xp">Unlock for ${cost} XP</button>
             </div>`
-          : `<p class="description">${location.description || "No description yet."}</p>
-             ${location.source_url ? `<p><a href="${location.source_url}" target="_blank" rel="noopener noreferrer">Source</a></p>` : ""}`
+          : `${location.description && location.description !== location.what_it_was ? `<p class="description">${esc(location.description)}</p>` : ""}
+             ${location.source_url ? `<p><a class="source-link" href="${esc(location.source_url)}" target="_blank" rel="noopener noreferrer">Source: ${location.source_url.includes("wikipedia") ? "Wikipedia" : "Wikidata"}</a></p>` : ""}`
     }
     <p class="coords">${location.lat.toFixed(5)}, ${location.lng.toFixed(5)}</p>
     <a class="btn maps-btn" href="${googleMapsUrl(location)}" target="_blank" rel="noopener noreferrer">Open in Google Maps</a>
@@ -704,7 +767,15 @@ function bindEvents() {
   });
 
   document.getElementById("open-settings").addEventListener("click", openSettings);
-  document.getElementById("points-pill").addEventListener("click", () => showView("profile"));
+  document.getElementById("points-pill").addEventListener("click", () => showView("shop"));
+  document.getElementById("pro-pill").addEventListener("click", () => {
+    state.pro = !state.pro;
+    persist();
+    refreshChrome();
+    if (selectedId) openDrawer(selectedId);
+    toast(state.pro ? "Urbex Pro demo on — iconic spots unlocked." : "Urbex Pro demo off.");
+  });
+  document.getElementById("world-view").addEventListener("click", () => mapHandle?.engine.showWorld?.());
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
     btn.addEventListener("click", () => document.getElementById(btn.dataset.close).classList.add("hidden"));
@@ -736,22 +807,33 @@ function bindEvents() {
     if (selectedId) openDrawer(selectedId);
   });
 
-  els.search.addEventListener("input", () => {
-    filters.query = els.search.value;
+  const spotsSearch = document.getElementById("spots-search");
+  function onSearch(value) {
+    filters.query = value;
+    if (els.search.value !== value) els.search.value = value;
+    if (spotsSearch && spotsSearch.value !== value) spotsSearch.value = value;
     spotsLimit = 40;
     refreshChrome();
     const first = filteredLocations()[0];
-    if (first && filters.query.trim().length > 2) {
+    if (first && filters.query.trim().length > 2 && document.getElementById("view-map").classList.contains("is-active")) {
       mapHandle?.engine.flyTo(first.lat, first.lng, 11);
     }
-  });
+  }
+  els.search.addEventListener("input", () => onSearch(els.search.value));
+  spotsSearch?.addEventListener("input", () => onSearch(spotsSearch.value));
 
   els.chips.addEventListener("click", (event) => {
     const chip = event.target.closest("[data-category]");
     if (!chip) return;
     filters.category = chip.dataset.category;
     spotsLimit = 40;
+    selectedId = null;
+    els.drawer.classList.add("hidden");
+    els.backdrop.classList.add("hidden");
+    document.body.classList.remove("drawer-open");
+    mapHandle?.engine.showWorld?.();
     refreshChrome();
+    chip.scrollIntoView?.({ behavior: "smooth", inline: "center", block: "nearest" });
   });
 
   document.querySelectorAll("[data-tier]").forEach((chip) => {
@@ -769,7 +851,6 @@ function bindEvents() {
     state.mapLayer = state.mapLayer === "dark" ? "satellite" : "dark";
     persist();
     mapHandle?.engine.setLayer(state.mapLayer);
-    event.currentTarget.textContent = state.mapLayer === "dark" ? "Satellite" : "Dark map";
     event.currentTarget.classList.toggle("is-active", state.mapLayer === "satellite");
   });
 
@@ -824,6 +905,8 @@ function bindEvents() {
       tier: "free",
       points: 40,
       description: String(data.get("description") || "").trim() || "Explorer-submitted abandoned place.",
+      what_it_was: String(data.get("what_it_was") || "").trim(),
+      closed_info: String(data.get("closed_info") || "").trim(),
       userSubmitted: true,
     });
     state.userSpots.push(spot);

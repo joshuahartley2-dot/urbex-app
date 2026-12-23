@@ -113,9 +113,12 @@ class LeafletEngine {
     this.map = L.map(container, {
       zoomControl: false,
       worldCopyJump: true,
-      minZoom: 2,
+      minZoom: 0,
       maxZoom: 18,
-    }).setView([22, 8], 2);
+      zoomSnap: 0,
+      zoomDelta: 0.5,
+    }).setView([20, 0], 1);
+    this.showWorld();
 
     L.control.zoom({ position: "bottomright" }).addTo(this.map);
     this.tileLayer = darkLayer().addTo(this.map);
@@ -253,6 +256,16 @@ class LeafletEngine {
     this.map.flyTo([lat, lng], zoom, { duration: 0.8 });
   }
 
+  showWorld() {
+    // Fit the whole world (about -170..170 lng, -58..80 lat) inside the visible map area.
+    this.map.invalidateSize();
+    const bounds = L.latLngBounds([[-58, -170], [80, 170]]);
+    let zoom = this.map.getBoundsZoom(bounds, false, L.point(24, 230));
+    if (!Number.isFinite(zoom)) zoom = 1;
+    zoom = Math.max(this.map.getMinZoom(), Math.min(zoom, 3));
+    this.map.setView([20, 0], zoom, { animate: false });
+  }
+
   invalidate() {
     this.map.invalidateSize();
   }
@@ -276,8 +289,8 @@ class GoogleEngine {
     this.options = { proEnabled: false, visited: {}, selectedId: null, xpLocked: {} };
     this.map = new maps.Map(container, {
       center: { lat: 22, lng: 8 },
-      zoom: 2,
-      minZoom: 2,
+      zoom: 1,
+      minZoom: 1,
       disableDefaultUI: true,
       zoomControl: true,
       gestureHandling: "greedy",
@@ -428,6 +441,17 @@ class GoogleEngine {
   flyTo(lat, lng, zoom = 8) {
     this.map.panTo({ lat, lng });
     this.map.setZoom(zoom);
+  }
+
+  showWorld() {
+    const maps = this.maps;
+    const w = this.container.clientWidth || 393;
+    const h = this.container.clientHeight || 700;
+    // World width in px at zoom z is 256 * 2^z.
+    const usableH = Math.max(200, h - 230);
+    const zoom = Math.max(1, Math.min(Math.log2((w - 16) / 256), Math.log2(usableH / 200)));
+    this.map.setCenter({ lat: 20, lng: 0 });
+    this.map.setZoom(Math.round(zoom * 4) / 4);
   }
 
   invalidate() {}

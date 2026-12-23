@@ -1,4 +1,4 @@
-const CACHE = "urbex-v6";
+const CACHE = "urbex-v7";
 const ASSETS = [
   "./",
   "./index.html",
