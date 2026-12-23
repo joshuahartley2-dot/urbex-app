@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0C0E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="description" content="Urbex — a world map of abandoned places to explore, visit, comment on, and rank." />
+    <meta name="referrer" content="no-referrer-when-downgrade" />
+    <title>Urbex — Abandoned places of the world</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Sans:wght@400;500;600&family=Oswald:wght@400;600&family=Share+Tech+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark">UX</span>
+          <div>
+            <strong>URBEX</strong>
+            <small id="provider-label">Leaflet world map</small>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="points-pill" id="points-pill" title="Spendable XP">0 XP</button>
+          <button type="button" class="icon-btn" id="open-settings" aria-label="Settings">⚙</button>
+        </div>
+      </header>
+
+      <main>
+        <section id="view-map" class="view is-active" aria-label="World map">
+          <div class="map-tools">
+            <label class="search-wrap">
+              <span class="sr-only">Search places</span>
+              <input id="search-input" type="search" placeholder="Search name, state, country" autocomplete="off" />
+            </label>
+            <div class="chip-row" id="category-chips" role="toolbar" aria-label="Category filters"></div>
+            <div class="chip-row chip-row-secondary">
+              <button type="button" class="chip is-active" data-tier="all">All tiers</button>
+              <button type="button" class="chip" data-tier="free">Free</button>
+              <button type="button" class="chip" data-tier="pro">Pro</button>
+              <button type="button" class="chip" data-tier="xp">XP locks</button>
+              <button type="button" class="chip" id="layer-toggle">Satellite</button>
+            </div>
+            <p id="map-status" class="map-status">Loading map…</p>
+          </div>
+          <div class="avatar-tools">
+            <button type="button" class="chip" id="locate-me">My location</button>
+            <button type="button" class="chip" id="move-pin">Move My Pin</button>
+            <button type="button" class="chip" id="find-avatar">Find explorer</button>
+          </div>
+          <div id="map" role="application" aria-label="Zoomable world map of abandoned places"></div>
+          <p id="pick-banner" class="pick-banner hidden">Tap the map to drop a pin for the new spot.</p>
+        </section>
+
+        <section id="view-spots" class="view" aria-label="Location list">
+          <div class="panel-head">
+            <h1>Spots</h1>
+            <p id="spots-count">0 places</p>
+          </div>
+          <div id="spots-list" class="card-list"></div>
+        </section>
+
+        <section id="view-shop" class="view" aria-label="Character shop">
+          <div class="panel-head">
+            <h1>Character Shop</h1>
+            <p>Spend XP to unlock explorer characters, then equip one for the live map avatar.</p>
+          </div>
+          <div id="shop-list" class="shop-list"></div>
+        </section>
+
+        <section id="view-profile" class="view" aria-label="Explorer profile">
+          <div class="profile-card" id="profile-card"></div>
+          <h2 class="section-title">Leaderboard</h2>
+          <div id="leaderboard" class="stack"></div>
+          <h2 class="section-title">Top-ranked spots</h2>
+          <div id="top-spots" class="card-list"></div>
+          <h2 class="section-title">Visited</h2>
+          <div id="visited-list" class="card-list"></div>
+        </section>
+      </main>
+
+      <nav class="bottom-nav" aria-label="Primary">
+        <button type="button" class="nav-btn is-active" data-view="map">Map</button>
+        <button type="button" class="nav-btn" data-view="spots">Spots</button>
+        <button type="button" class="nav-btn" data-view="shop">Shop</button>
+        <button type="button" class="nav-btn" data-view="profile">You</button>
+        <button type="button" class="nav-btn nav-add" id="open-add">Add</button>
+      </nav>
+    </div>
+
+    <div id="drawer-backdrop" class="backdrop hidden"></div>
+    <aside id="detail-drawer" class="drawer hidden" role="dialog" aria-modal="true" aria-labelledby="detail-name"></aside>
+
+    <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2 id="settings-title">Settings</h2>
+          <button type="button" class="icon-btn" data-close="settings-modal" aria-label="Close settings">✕</button>
+        </div>
+        <label class="field">
+          Explorer name
+          <input id="explorer-name" type="text" maxlength="32" />
+        </label>
+        <label class="field">
+          Google Maps API key
+          <input id="api-key-input" type="password" placeholder="Paste a Maps JavaScript API key" autocomplete="off" />
+        </label>
+        <p class="hint">Saved in this browser only. Leave blank to keep the Leaflet fallback map.</p>
+        <label class="toggle-row">
+          <span>
+            <strong>Urbex Pro</strong>
+            <small>Demo toggle — unlocks super-popular spots locally. No payment.</small>
+          </span>
+          <input id="pro-toggle" type="checkbox" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn ghost" id="clear-key">Clear key</button>
+          <button type="button" class="btn primary" id="save-settings">Save & reload map</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="add-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="add-title">
+      <form id="add-form" class="modal-card">
+        <div class="modal-head">
+          <h2 id="add-title">Add a spot</h2>
+          <button type="button" class="icon-btn" data-close="add-modal" aria-label="Close add spot">✕</button>
+        </div>
+        <label class="field">Name <input name="name" required maxlength="80" /></label>
+        <div class="field-row">
+          <label class="field">Latitude <input name="lat" type="number" step="any" required /></label>
+          <label class="field">Longitude <input name="lng" type="number" step="any" required /></label>
+        </div>
+        <button type="button" class="btn ghost" id="pick-on-map">Pick on map</button>
+        <label class="field">
+          Category
+          <select name="category" id="add-category"></select>
+        </label>
+        <label class="field">City <input name="city" maxlength="60" /></label>
+        <label class="field">State / region <input name="state" maxlength="60" /></label>
+        <label class="field">Country <input name="country" maxlength="60" /></label>
+        <label class="field">Description <textarea name="description" rows="3" maxlength="500"></textarea></label>
+        <div class="modal-actions">
+          <button type="submit" class="btn primary">Save spot</button>
+        </div>
+      </form>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script type="module" src="./js/app.js"></script>
+  </body>
+</html>
